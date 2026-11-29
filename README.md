@@ -52,7 +52,13 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
   - 🌀 **Gravedad** — compacta los huecos del tablero.
   - ❄ **Congelar** — detiene la caída automática durante 5 segundos.
 - **Efectos visuales y sonoros**: textos emergentes, destello de filas, partículas, sacudida del tablero y sonidos sintetizados (Web Audio) que suben de tono con el combo.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de pausa** (`P` o `Esc`) con las opciones:
+  - **Reanudar**: vuelve a la partida.
+  - **Reiniciar**: empieza una partida nueva sin recargar la página.
+  - **Ver controles**: muestra la lista de teclas dentro del propio menú.
+  - **Nivel inicial** (1–10): elige con qué nivel (y velocidad) empieza la próxima partida; se guarda en `localStorage`.
+- Mientras el menú está abierto **se bloquean los controles del juego**, y al reanudar se ignoran las teclas que siguieran pulsadas para evitar movimientos accidentales.
+- **Game Over** con opción de reinicio.
 - **Skins visuales** seleccionables desde el panel lateral (selector `SKIN`), aplicadas al instante sin recargar y guardadas en `localStorage`:
   - **Retro** — bloques cuadrados y colores planos (aspecto clásico).
   - **Neon** — fondo negro y bloques con efecto _glow_ (`shadowBlur` del canvas).
@@ -101,8 +107,19 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea)     |
-| `P`       | Pausar / reanudar                 |
+| `P` o `Esc` | Abrir / cerrar el menú de pausa |
 | `M`       | Activar / silenciar el sonido     |
+
+Dentro del menú de pausa:
+
+| Tecla               | Acción                                              |
+| ------------------- | --------------------------------------------------- |
+| `↑` / `↓`           | Cambiar la opción seleccionada                      |
+| `Enter`             | Activar la opción seleccionada                      |
+| `←` / `→`           | Bajar / subir el nivel inicial (con el selector elegido) |
+| `Esc`               | En «Ver controles», volver al menú; si no, reanudar |
+
+También se puede usar el ratón para pulsar las opciones.
 
 ---
 
@@ -116,7 +133,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `COMBO` (con indicador `B2B`), `POWER-UP`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay compartido para el **menú de pausa** (opciones y sub-vista de controles) y el **GAME OVER**.
 
 ### 2. `style.css`
 
@@ -133,7 +150,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Game loop** (`loop`): basado en `requestAnimationFrame`, acumula el tiempo transcurrido y baja la pieza una fila cuando se supera `dropInterval`.
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
-- **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Nivel y velocidad**: el nivel es `nivelInicial + floor(líneas / 10)`, así que sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
