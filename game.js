@@ -4,16 +4,176 @@ const COLS = 10;
 const ROWS = 20;
 const BLOCK = 30;
 
-const COLORS = [
-  null,
-  '#4dd0e1', // I - cyan
-  '#ffd54f', // O - yellow
-  '#ba68c8', // T - purple
-  '#81c784', // S - green
-  '#e57373', // Z - red
-  '#90caf9', // J - azul pálido
-  '#ffb74d', // L - orange
+// ---- Skins visuales ----
+// Cada skin define su paleta (índice 0–7, 0 = vacío), rejilla y fondo del canvas
+// (null = usar los del tema claro/oscuro) y su propia función de dibujo de bloques.
+
+// Rectángulo redondeado con fallback manual (arcTo) para navegadores sin roundRect.
+function roundRectPath(context, x, y, w, h, r) {
+  context.beginPath();
+  if (typeof context.roundRect === 'function') {
+    context.roundRect(x, y, w, h, r);
+    return;
+  }
+  context.moveTo(x + r, y);
+  context.arcTo(x + w, y, x + w, y + h, r);
+  context.arcTo(x + w, y + h, x, y + h, r);
+  context.arcTo(x, y + h, x, y, r);
+  context.arcTo(x, y, x + w, y, r);
+  context.closePath();
+}
+
+// Patrón determinista de la textura pixel art (6×6 sub-píxeles):
+// 1 = luz, -1 = sombra, 0 = color base.
+const PIXEL_PATTERN = [
+  [ 1,  1,  1,  1,  1,  0],
+  [ 1,  0,  0,  0,  0, -1],
+  [ 1,  0,  1,  0,  0, -1],
+  [ 1,  0,  0,  0,  0, -1],
+  [ 1,  0,  0,  0, -1, -1],
+  [ 0, -1, -1, -1, -1, -1],
 ];
+
+const SKINS = {
+  retro: {
+    name: 'Retro',
+    colors: [
+      null,
+      '#4dd0e1', // I - cyan
+      '#ffd54f', // O - yellow
+      '#ba68c8', // T - purple
+      '#81c784', // S - green
+      '#e57373', // Z - red
+      '#90caf9', // J - azul pálido
+      '#ffb74d', // L - orange
+    ],
+    grid: null,
+    bg: null,
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      context.globalAlpha = alpha ?? 1;
+      context.fillStyle = this.colors[colorIndex];
+      context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
+      // highlight
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
+      context.globalAlpha = 1;
+    },
+  },
+
+  neon: {
+    name: 'Neon',
+    colors: [
+      null,
+      '#00f0ff', // I
+      '#fff200', // O
+      '#d600ff', // T
+      '#39ff14', // S
+      '#ff073a', // Z
+      '#2d7bff', // J
+      '#ff8c00', // L
+    ],
+    grid: '#14142a',
+    bg: '#000000',
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const color = this.colors[colorIndex];
+      const px = x * size + 2, py = y * size + 2, s = size - 4;
+      const a = alpha ?? 1;
+      context.globalAlpha = a;
+      if (a < 1) {
+        // ghost: solo contorno, sin glow (se vería borroso)
+        context.strokeStyle = color;
+        context.lineWidth = 1.5;
+        context.strokeRect(px + 0.5, py + 0.5, s - 1, s - 1);
+        context.globalAlpha = 1;
+        return;
+      }
+      context.shadowColor = color;
+      context.shadowBlur = size / 3;
+      context.fillStyle = color;
+      context.globalAlpha = 0.35;
+      context.fillRect(px, py, s, s);
+      context.globalAlpha = 1;
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.strokeRect(px + 1, py + 1, s - 2, s - 2);
+      context.shadowBlur = 0;
+      // núcleo brillante
+      context.fillStyle = 'rgba(255,255,255,0.55)';
+      context.fillRect(px + s / 2 - 2, py + s / 2 - 2, 4, 4);
+      context.shadowColor = 'transparent';
+    },
+  },
+
+  pastel: {
+    name: 'Pastel',
+    colors: [
+      null,
+      '#a8e6ef', // I
+      '#fdf1a7', // O
+      '#d9b8f0', // T
+      '#b9e8c1', // S
+      '#f7b5b5', // Z
+      '#b5cdf7', // J
+      '#fcd2a8', // L
+    ],
+    grid: null,
+    bg: null,
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const px = x * size + 2, py = y * size + 2, s = size - 4;
+      const r = Math.max(2, size / 5);
+      context.globalAlpha = alpha ?? 1;
+      roundRectPath(context, px, py, s, s, r);
+      context.fillStyle = this.colors[colorIndex];
+      context.fill();
+      context.strokeStyle = 'rgba(0,0,0,0.12)';
+      context.lineWidth = 1;
+      context.stroke();
+      // brillo suave arriba-izquierda
+      roundRectPath(context, px + 3, py + 3, s / 2, s / 4, r / 2);
+      context.fillStyle = 'rgba(255,255,255,0.5)';
+      context.fill();
+      context.globalAlpha = 1;
+    },
+  },
+
+  pixel: {
+    name: 'Pixel art',
+    colors: [
+      null,
+      '#3cbcfc', // I
+      '#f8b800', // O
+      '#b53cfc', // T
+      '#58d854', // S
+      '#e40058', // Z
+      '#0058f8', // J
+      '#fc7460', // L
+    ],
+    grid: null,
+    bg: null,
+    drawBlock(context, x, y, colorIndex, size, alpha) {
+      const n = PIXEL_PATTERN.length;
+      const sub = size / n;
+      const ox = x * size, oy = y * size;
+      context.globalAlpha = alpha ?? 1;
+      context.fillStyle = this.colors[colorIndex];
+      context.fillRect(ox, oy, size, size);
+      for (let r = 0; r < n; r++) {
+        for (let c = 0; c < n; c++) {
+          const v = PIXEL_PATTERN[r][c];
+          if (!v) continue;
+          context.fillStyle = v > 0 ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.35)';
+          context.fillRect(ox + c * sub, oy + r * sub, Math.ceil(sub), Math.ceil(sub));
+        }
+      }
+      context.globalAlpha = 1;
+    },
+  },
+};
+
+const SKIN_KEY = 'tetris-skin';
+let skin = SKINS.retro;
+// Referencia mutable a la paleta de la skin activa.
+let COLORS = skin.colors;
 
 const PIECES = [
   null,
@@ -67,7 +227,16 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeBtn = document.getElementById('theme-btn');
+const pauseMenu = document.getElementById('pause-menu');
+const controlsView = document.getElementById('controls-view');
+const startLevelEl = document.getElementById('start-level-value');
+const menuItems = Array.from(pauseMenu.querySelectorAll('.menu-item'));
+const levelArrows = Array.from(pauseMenu.querySelectorAll('.level-arrow'));
+const skinSelect = document.getElementById('skin-select');
 const THEME_KEY = 'tetris-theme';
+const START_LEVEL_KEY = 'tetris-start-level';
+const MIN_START_LEVEL = 1;
+const MAX_START_LEVEL = 10;
 let gridColor = '#22222e';
 
 // ---- Records (localStorage) ----
@@ -101,6 +270,13 @@ let highlightIndex;       // fila a resaltar en la tabla (-1 = ninguna)
 let powerPending, freezeMs;
 // Efectos visuales
 let banner, flashes, particles, shake, wildFx;
+// Menú de pausa: vista actual ('main' | 'controls') y opción seleccionada.
+let menuView, menuIndex;
+// Teclas que seguían pulsadas al reanudar: se ignoran hasta su keyup.
+let resumeBlock;
+// Preferencia persistente (no se reinicia en init(): es lo que init() usa).
+let startLevel = MIN_START_LEVEL;
+const keysDown = new Set();
 
 function createBoard() {
   return Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
@@ -204,8 +380,8 @@ function clearLines(tspin) {
   score += points;
   if (Math.floor((lines + n) / POWERUP_EVERY) > Math.floor(lines / POWERUP_EVERY)) powerPending = true;
   lines += n;
-  level = Math.floor(lines / 10) + 1;
-  dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+  level = startLevel + Math.floor(lines / 10);
+  dropInterval = intervalForLevel(level);
 
   // Texto del banner
   const msg = [];
@@ -642,18 +818,11 @@ const sfx = {
 // ---- Render ----
 function drawBlock(context, x, y, colorIndex, size, alpha) {
   if (!colorIndex) return;
-  const color = COLORS[colorIndex];
-  context.globalAlpha = alpha ?? 1;
-  context.fillStyle = color;
-  context.fillRect(x * size + 1, y * size + 1, size - 2, size - 2);
-  // highlight
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(x * size + 1, y * size + 1, size - 2, 4);
-  context.globalAlpha = 1;
+  skin.drawBlock(context, x, y, colorIndex, size, alpha);
 }
 
 function drawGrid() {
-  ctx.strokeStyle = gridColor;
+  ctx.strokeStyle = skin.grid || gridColor;
   ctx.lineWidth = 0.5;
   for (let c = 1; c < COLS; c++) {
     ctx.beginPath();
@@ -854,6 +1023,9 @@ function endGame() {
   }
   overlayBox.classList.remove('start');
   overlayTitle.textContent = 'GAME OVER';
+  overlayTitle.classList.remove('is-pause');
+  pauseMenu.classList.add('hidden');
+  controlsView.classList.add('hidden');
   overlayScore.textContent = `Puntuación: ${score.toLocaleString()} · Líneas: ${lines} · Combo: x${maxCombo}`;
   recordsSection.classList.remove('hidden');
   playBtn.classList.add('hidden');
@@ -866,21 +1038,109 @@ function endGame() {
   }
 }
 
+// ---- Menú de pausa ----
+
+function intervalForLevel(lv) {
+  return Math.max(100, 1000 - (lv - 1) * 90);
+}
+
+function clampStartLevel(n) {
+  return Math.min(MAX_START_LEVEL, Math.max(MIN_START_LEVEL, n));
+}
+
+function setStartLevel(n) {
+  startLevel = clampStartLevel(n);
+  try { localStorage.setItem(START_LEVEL_KEY, String(startLevel)); } catch (e) { /* sin almacenamiento */ }
+  renderMenu();
+}
+
+function renderMenu() {
+  menuItems.forEach((item, i) => item.classList.toggle('selected', i === menuIndex));
+  startLevelEl.textContent = startLevel;
+  levelArrows[0].disabled = startLevel <= MIN_START_LEVEL;
+  levelArrows[1].disabled = startLevel >= MAX_START_LEVEL;
+}
+
+function showMenuView(view) {
+  menuView = view;
+  pauseMenu.classList.toggle('hidden', view !== 'main');
+  controlsView.classList.toggle('hidden', view !== 'controls');
+  overlayTitle.textContent = view === 'controls' ? 'CONTROLES' : 'PAUSA';
+  renderMenu();
+}
+
+function openMenu() {
+  menuIndex = 0;
+  overlayTitle.classList.add('is-pause');
+  overlayScore.textContent = '';
+  restartBtn.classList.add('hidden');
+  showMenuView('main');
+  overlay.classList.remove('hidden');
+}
+
+function closeMenu() {
+  overlay.classList.add('hidden');
+  pauseMenu.classList.add('hidden');
+  controlsView.classList.add('hidden');
+  menuView = 'main';
+}
+
+function menuAction(action) {
+  switch (action) {
+    case 'resume':   togglePause(); break;
+    case 'restart':  init(); break;
+    case 'controls': showMenuView('controls'); break;
+    case 'back':     showMenuView('main'); break;
+    // 'level' no hace nada con Enter: se cambia con ←/→ o con las flechas del botón
+  }
+}
+
+function handleMenuKey(e) {
+  const k = e.code;
+  // Bloquear scroll y activación de botones con teclas de juego/navegación.
+  if (k.startsWith('Arrow') || k === 'Space' || k === 'Enter' || k === 'NumpadEnter') e.preventDefault();
+  if (menuView === 'controls') {
+    if ((k === 'Enter' || k === 'NumpadEnter' || k === 'Backspace') && !e.repeat) showMenuView('main');
+    return;
+  }
+  const item = menuItems[menuIndex];
+  switch (k) {
+    case 'ArrowUp':
+      menuIndex = (menuIndex - 1 + menuItems.length) % menuItems.length;
+      renderMenu();
+      break;
+    case 'ArrowDown':
+      menuIndex = (menuIndex + 1) % menuItems.length;
+      renderMenu();
+      break;
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      if (item.dataset.action === 'level') setStartLevel(startLevel + (k === 'ArrowRight' ? 1 : -1));
+      break;
+    case 'Enter':
+    case 'NumpadEnter':
+      if (!e.repeat) menuAction(item.dataset.action);
+      break;
+  }
+}
+
 function togglePause() {
   if (gameOver || onStartScreen) return;
   paused = !paused;
   if (!paused) {
+    closeMenu();
+    // Ignorar teclas que se mantenían pulsadas durante el menú.
+    resumeBlock = new Set(keysDown);
     lastTime = performance.now();
     loop(lastTime);
   } else {
     cancelAnimationFrame(animId);
     overlayBox.classList.remove('start');
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
     recordsSection.classList.add('hidden');
+    newRecordEl.classList.add('hidden');
+    nameForm.classList.add('hidden');
     playBtn.classList.add('hidden');
-    restartBtn.classList.remove('hidden');
-    overlay.classList.remove('hidden');
+    openMenu();
   }
 }
 
@@ -919,10 +1179,13 @@ function init(startScreen = false) {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  level = startLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = intervalForLevel(level);
+  menuView = 'main';
+  menuIndex = 0;
+  resumeBlock = new Set();
   dropAccum = 0;
   combo = 0;
   b2b = false;
@@ -939,6 +1202,8 @@ function init(startScreen = false) {
   next = randomPiece();
   spawn();
   updateHUD();
+  closeMenu();
+  restartBtn.classList.remove('hidden');
   cancelAnimationFrame(animId);
   if (startScreen) {
     draw();
@@ -950,6 +1215,8 @@ function init(startScreen = false) {
   animId = requestAnimationFrame(loop);
 }
 
+const GAME_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyX'];
+
 document.addEventListener('keydown', e => {
   // Mientras se escribe el nombre, el juego no reacciona al teclado
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
@@ -957,8 +1224,10 @@ document.addEventListener('keydown', e => {
     if (e.repeat) e.preventDefault();
     return;
   }
+  if (e.target === skinSelect) return; // el selector de skin no debe mover piezas
   ensureAudio(); // el navegador exige un gesto del usuario para activar el audio
-  if (e.code === 'KeyM') { muted = !muted; return; }
+  keysDown.add(e.code);
+  if (e.code === 'KeyM') { if (!e.repeat) muted = !muted; return; }
   if (onStartScreen) {
     if (e.repeat) return; // no arrancar ni hacer hard drop con la tecla mantenida
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') {
@@ -967,8 +1236,19 @@ document.addEventListener('keydown', e => {
     }
     return;
   }
-  if (e.code === 'KeyP') { togglePause(); return; }
-  if (paused || gameOver) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    e.preventDefault();
+    if (e.repeat) return; // mantener P/Esc no debe alternar la pausa en bucle
+    if (e.code === 'Escape' && paused && menuView === 'controls') showMenuView('main');
+    else togglePause();
+    return;
+  }
+  if (paused) { handleMenuKey(e); return; }
+  if (gameOver) return;
+  if (resumeBlock.has(e.code)) {
+    if (GAME_KEYS.includes(e.code)) e.preventDefault();
+    return;
+  }
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) { current.x--; lastRotate = false; }
@@ -1035,6 +1315,37 @@ window.addEventListener('pagehide', () => {
   renderRecords();
 });
 
+document.addEventListener('keyup', e => {
+  keysDown.delete(e.code);
+  resumeBlock.delete(e.code);
+});
+
+window.addEventListener('blur', () => {
+  keysDown.clear();
+  resumeBlock.clear();
+});
+
+menuItems.forEach((item, i) => {
+  item.addEventListener('mouseenter', () => { menuIndex = i; renderMenu(); });
+  if (item.dataset.action === 'level') return; // se controla con sus flechas
+  item.addEventListener('click', () => {
+    item.blur(); // no robar Enter/Espacio al teclado
+    menuAction(item.dataset.action);
+  });
+});
+
+controlsView.querySelector('[data-action="back"]').addEventListener('click', e => {
+  e.currentTarget.blur();
+  showMenuView('main');
+});
+
+levelArrows.forEach(btn => {
+  btn.addEventListener('click', () => {
+    btn.blur();
+    setStartLevel(startLevel + Number(btn.dataset.delta));
+  });
+});
+
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* sin almacenamiento */ }
@@ -1048,8 +1359,41 @@ themeBtn.addEventListener('click', () => {
   themeBtn.blur(); // no robar el foco al teclado (Espacio)
 });
 
+function applySkin(id) {
+  if (!Object.prototype.hasOwnProperty.call(SKINS, id)) id = 'retro';
+  skin = SKINS[id];
+  COLORS = skin.colors;
+  const bg = skin.bg || '';
+  canvas.style.background = bg;
+  nextCanvas.style.background = bg;
+  skinSelect.value = id;
+  try { localStorage.setItem(SKIN_KEY, id); } catch (e) { /* sin almacenamiento */ }
+  if (current) { draw(); drawNext(); } // repintar aunque el juego esté en pausa o terminado
+}
+
+for (const [id, s] of Object.entries(SKINS)) {
+  const opt = document.createElement('option');
+  opt.value = id;
+  opt.textContent = s.name;
+  skinSelect.appendChild(opt);
+}
+
+skinSelect.addEventListener('change', () => {
+  applySkin(skinSelect.value);
+  skinSelect.blur(); // devolver el teclado al juego
+});
+
+let savedSkin = null;
+try { savedSkin = localStorage.getItem(SKIN_KEY); } catch (e) { /* ignorar */ }
+applySkin(savedSkin);
+
 let savedTheme = null;
 try { savedTheme = localStorage.getItem(THEME_KEY); } catch (e) { /* ignorar */ }
 
-init(true);
+try {
+  const saved = parseInt(localStorage.getItem(START_LEVEL_KEY), 10);
+  if (!Number.isNaN(saved)) startLevel = clampStartLevel(saved);
+} catch (e) { /* ignorar */ }
+
+init(true); // pantalla de inicio con la tabla de records
 applyTheme(savedTheme === 'light' ? 'light' : 'dark');

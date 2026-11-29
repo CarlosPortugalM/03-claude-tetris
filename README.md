@@ -53,7 +53,19 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
   - 🌀 **Gravedad** — compacta los huecos del tablero.
   - ❄ **Congelar** — detiene la caída automática durante 5 segundos.
 - **Efectos visuales y sonoros**: textos emergentes, destello de filas, partículas, sacudida del tablero y sonidos sintetizados (Web Audio) que suben de tono con el combo.
-- **Pausa** y **Game Over** con opción de reinicio.
+- **Menú de pausa** (`P` o `Esc`) con las opciones:
+  - **Reanudar**: vuelve a la partida.
+  - **Reiniciar**: empieza una partida nueva sin recargar la página.
+  - **Ver controles**: muestra la lista de teclas dentro del propio menú.
+  - **Nivel inicial** (1–10): elige con qué nivel (y velocidad) empieza la próxima partida; se guarda en `localStorage`.
+- Mientras el menú está abierto **se bloquean los controles del juego**, y al reanudar se ignoran las teclas que siguieran pulsadas para evitar movimientos accidentales.
+- **Game Over** con opción de reinicio.
+- **Skins visuales** seleccionables desde el panel lateral (selector `SKIN`), aplicadas al instante sin recargar y guardadas en `localStorage`:
+  - **Retro** — bloques cuadrados y colores planos (aspecto clásico).
+  - **Neon** — fondo negro y bloques con efecto _glow_ (`shadowBlur` del canvas).
+  - **Pastel** — colores suaves y bordes redondeados con un leve brillo.
+  - **Pixel art** — textura de píxeles con luces y sombras dibujada sobre cada bloque.
+- **Tema claro / oscuro** compatible con cualquier skin.
 - **Pantalla de inicio** con la tabla de records y botón **Jugar** (también `Enter` / `Espacio`).
 - **Tabla de records local** (top 5) guardada en `localStorage`, con nombre del jugador, mejor combo y líneas máximas históricas.
 
@@ -98,11 +110,22 @@ Después abre `http://localhost:8000` en el navegador.
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
 | `Espacio` | Hard drop (caída instantánea, sin auto-repetición) |
-| `P`       | Pausar / reanudar                 |
+| `P` o `Esc` | Abrir / cerrar el menú de pausa |
 | `M`       | Activar / silenciar el sonido     |
 | `Enter` / `Espacio` | Empezar la partida desde la pantalla de inicio |
 
 Mientras escribes tu nombre en el campo de récord, el teclado del juego queda desactivado (`Enter` guarda el nombre).
+
+Dentro del menú de pausa:
+
+| Tecla               | Acción                                              |
+| ------------------- | --------------------------------------------------- |
+| `↑` / `↓`           | Cambiar la opción seleccionada                      |
+| `Enter`             | Activar la opción seleccionada                      |
+| `←` / `→`           | Bajar / subir el nivel inicial (con el selector elegido) |
+| `Esc`               | En «Ver controles», volver al menú; si no, reanudar |
+
+También se puede usar el ratón para pulsar las opciones.
 
 ---
 
@@ -116,7 +139,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `COMBO` (con indicador `B2B`), `POWER-UP`, vista de la siguiente pieza y la lista de controles.
-- Un overlay compartido para la **pantalla de inicio**, **PAUSA** y **GAME OVER**, con la tabla de records, el campo de nombre y los botones Jugar / Reiniciar / Borrar records.
+- Un overlay compartido para la **pantalla de inicio**, el **menú de pausa** (opciones y sub-vista de controles) y el **GAME OVER**, con la tabla de records, el campo de nombre y los botones Jugar / Reiniciar / Borrar records.
 
 ### 2. `style.css`
 
@@ -133,7 +156,7 @@ Contiene toda la lógica del juego. A grandes rasgos:
 - **Game loop** (`loop`): basado en `requestAnimationFrame`, acumula el tiempo transcurrido y baja la pieza una fila cuando se supera `dropInterval`.
 - **Limpieza de líneas** (`clearLines`): recorre el tablero de abajo hacia arriba; cada fila completa se elimina y se inserta una vacía en la cima.
 - **Puntuación**: usa la tabla clásica `[0, 100, 300, 500, 800]` multiplicada por el nivel actual; el hard drop suma 2 puntos por celda recorrida y el soft drop 1 punto por fila.
-- **Nivel y velocidad**: el nivel sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
+- **Nivel y velocidad**: el nivel es `nivelInicial + floor(líneas / 10)`, así que sube cada 10 líneas; la velocidad de caída se calcula como `max(100, 1000 − (level − 1) × 90)` milisegundos.
 - **Ghost piece** (`ghostY`): proyecta la posición final de la pieza actual hacia abajo y la dibuja con `globalAlpha = 0.2`.
 
 ### Flujo del juego
@@ -216,7 +239,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `COLS`         | Columnas del tablero                     | `10`                  |
 | `ROWS`         | Filas del tablero                        | `20`                  |
 | `BLOCK`        | Tamaño en píxeles de cada celda          | `30`                  |
-| `COLORS`       | Paleta de colores por tipo de pieza      | 7 colores             |
+| `SKINS`        | Skins disponibles: `name`, paleta `colors` (índices 0–7), `grid`, `bg` y `drawBlock()` | `retro`, `neon`, `pastel`, `pixel` |
+| `COLORS`       | Referencia a la paleta de la skin activa | paleta de `retro`     |
 | `LINE_SCORES`  | Puntos por 1, 2, 3 o 4 líneas eliminadas | `[0,100,300,500,800]` |
 | `TSPIN_SCORES` | Puntos por T-spin de 0, 1, 2 o 3 líneas  | `[400,800,1200,1600]` |
 | `PC_SCORES`    | Bonus de Perfect Clear por nº de líneas  | `[0,800,1200,1800,2000]` |
@@ -224,6 +248,8 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `POWERUP_EVERY`| Líneas entre power-ups                   | `5`                   |
 | `FREEZE_MS`    | Duración de Congelar en ms               | `5000`                |
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
+
+> Para añadir una skin, agrega una entrada a `SKINS` con su paleta y su función `drawBlock(context, x, y, colorIndex, size, alpha)`; aparecerá automáticamente en el selector. Si `grid` o `bg` son `null` se usan los colores del tema activo. La preferencia se guarda en `localStorage` con la clave `tetris-skin`.
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
 
