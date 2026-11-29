@@ -22,6 +22,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
     - [2. `style.css`](#2-stylecss)
     - [3. `game.js`](#3-gamejs)
     - [Flujo del juego](#flujo-del-juego)
+  - [Tabla de records](#tabla-de-records)
   - [Tecnologías](#tecnologías)
   - [Estructura del proyecto](#estructura-del-proyecto)
   - [Personalización](#personalización)
@@ -53,6 +54,8 @@ Es una versión jugable del Tetris clásico con todas las mecánicas que esperar
   - ❄ **Congelar** — detiene la caída automática durante 5 segundos.
 - **Efectos visuales y sonoros**: textos emergentes, destello de filas, partículas, sacudida del tablero y sonidos sintetizados (Web Audio) que suben de tono con el combo.
 - **Pausa** y **Game Over** con opción de reinicio.
+- **Pantalla de inicio** con la tabla de records y botón **Jugar** (también `Enter` / `Espacio`).
+- **Tabla de records local** (top 5) guardada en `localStorage`, con nombre del jugador, mejor combo y líneas máximas históricas.
 
 ---
 
@@ -94,9 +97,12 @@ Después abre `http://localhost:8000` en el navegador.
 | `←` / `→` | Mover la pieza horizontalmente    |
 | `↑` o `X` | Rotar la pieza en sentido horario |
 | `↓`       | Soft drop (bajar más rápido)      |
-| `Espacio` | Hard drop (caída instantánea)     |
+| `Espacio` | Hard drop (caída instantánea, sin auto-repetición) |
 | `P`       | Pausar / reanudar                 |
 | `M`       | Activar / silenciar el sonido     |
+| `Enter` / `Espacio` | Empezar la partida desde la pantalla de inicio |
+
+Mientras escribes tu nombre en el campo de récord, el teclado del juego queda desactivado (`Enter` guarda el nombre).
 
 ---
 
@@ -110,7 +116,7 @@ Define la estructura visual:
 
 - Un `<canvas id="board">` de **300 × 600** píxeles donde se renderiza el tablero.
 - Un panel lateral con `SCORE`, `LINES`, `LEVEL`, `COMBO` (con indicador `B2B`), `POWER-UP`, vista de la siguiente pieza y la lista de controles.
-- Un overlay para los estados **PAUSA** y **GAME OVER**.
+- Un overlay compartido para la **pantalla de inicio**, **PAUSA** y **GAME OVER**, con la tabla de records, el campo de nombre y los botones Jugar / Reiniciar / Borrar records.
 
 ### 2. `style.css`
 
@@ -133,6 +139,9 @@ Contiene toda la lógica del juego. A grandes rasgos:
 ### Flujo del juego
 
 ```
+init(true)                          → pantalla de inicio (sin loop)
+  └─ Jugar / Enter / Espacio → init()
+
 init()
   ├─ createBoard()                  → matriz vacía
   ├─ next = randomPiece()
@@ -148,7 +157,29 @@ init()
    keydown → mover / rotar / soft-drop / hard-drop / pausa
 ```
 
-Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**.
+Cuando una pieza recién generada ya colisiona al aparecer (`spawn`), se dispara `endGame()` y se muestra el overlay de **Game Over**, que actualiza las mejores marcas y, si procede, pide el nombre para la tabla de records.
+
+---
+
+## Tabla de records
+
+Las 5 mejores puntuaciones se guardan en el navegador (`localStorage`), así que persisten entre sesiones sin servidor:
+
+- **Pantalla de inicio**: al cargar la página se muestra la tabla de records y las mejores marcas; la partida no empieza hasta pulsar **Jugar**, `Enter` o `Espacio`.
+- **Game Over**: muestra la puntuación, las líneas y el mejor combo de la partida junto a la tabla. Si la puntuación (mayor que 0) entra en el top 5 aparece **«¡Nuevo récord! Puesto #N»** y un campo para el nombre (máx. 12 caracteres, precargado con el último nombre usado). Al pulsar **Guardar** (o `Enter`) la fila nueva se resalta en la tabla.
+- **Reiniciar sin guardar**: el récord no se pierde; se guarda con lo escrito en el campo o, si está vacío, con el último nombre usado (o **«Anónimo»** si no hay ninguno). Lo mismo ocurre si se cierra la pestaña.
+- **Mejores marcas**: el **mejor combo** (limpiezas de líneas consecutivas) y las **líneas máximas** en una partida se registran sobre todas las partidas, aunque no entren en el top 5.
+- **Borrar records**: botón disponible en la pantalla de inicio y en Game Over (pide confirmación). Borra la tabla y las mejores marcas.
+
+Claves usadas en `localStorage`:
+
+| Clave              | Contenido                                                               |
+| ------------------ | ----------------------------------------------------------------------- |
+| `tetris-records`   | Array (máx. 5) de `{ name, score, lines, maxCombo, level, date }`       |
+| `tetris-bests`     | `{ maxCombo, maxLines }` históricos                                     |
+| `tetris-last-name` | Último nombre introducido                                               |
+
+Todo acceso a `localStorage` va envuelto en `try/catch` y el JSON leído se valida: si está corrupto se trata como una lista vacía, y si el navegador no permite almacenamiento el juego sigue funcionando (sin guardar records).
 
 ---
 
